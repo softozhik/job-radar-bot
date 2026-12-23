@@ -1,61 +1,5 @@
 import type { JobPost } from "./types.js";
-
-const INCLUDE_KEYWORDS = [
-  "bot",
-  "bots",
-  "telegram",
-  "discord",
-  "polymarket",
-  "solidity",
-  "smart contract",
-  "web3",
-  "viem",
-  "ethereum",
-  "evm",
-  "ponder",
-  "mcp",
-  "typescript",
-  "node.js",
-  "nodejs",
-  "java",
-  "automation",
-  "scraper",
-  "scraping",
-  "indexer",
-  "defi",
-  "crypto",
-  "api",
-  "bounty alert",
-  "opportunityies",
-  "literature",
-  "amino acid",
-  "nitroplast",
-  "distinguish path",
-];
-
-const EXCLUDE_KEYWORDS = [
-  "for hire",
-  "offer",
-  "unpaid",
-  "equity only",
-  "revenue share",
-  "rev share",
-  "solana",
-  "rust",
-  "flutter",
-  "swift",
-  "bounty claim",
-  "seeking work",
-  "wordpress",
-  "shopify",
-  "graphic design",
-  "video edit",
-  "logo design",
-  "beta tester",
-  "dependency dashboard",
-  "dependabot",
-  "renovate",
-];
+import { type FilterRules } from "./storage.js";
 
 function isValidPostType(post: JobPost): boolean {
   const title = post.title.toLowerCase();
@@ -85,16 +29,16 @@ function hasWord(text: string, keyword: string): boolean {
   return new RegExp(`\\b${escaped}\\b`, "i").test(text);
 }
 
-export function filterJobPost(post: JobPost): JobPost | null {
+export function filterJobPost(post: JobPost, rules: FilterRules): JobPost | null {
   if (!isValidPostType(post)) return null;
 
   const fullText = `${post.title}\n${post.body}`.toLowerCase();
 
-  if (EXCLUDE_KEYWORDS.some((kw) => hasWord(fullText, kw))) {
+  if (rules.exclude.some((kw) => hasWord(fullText, kw))) {
     return null;
   }
 
-  const matchedKeywords = INCLUDE_KEYWORDS.filter((kw) =>
+  const matchedKeywords = rules.include.filter((kw) =>
     hasWord(fullText, kw),
   );
 

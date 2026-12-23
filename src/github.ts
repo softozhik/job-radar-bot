@@ -21,7 +21,10 @@ interface GitHubSearchResponse {
 
 const GITHUB_SEARCH_URL = "https://api.github.com/search/issues";
 
-async function searchGitHubIssues(query: string): Promise<JobPost[]> {
+async function searchGitHubIssues(
+  query: string,
+  blacklistRepos: string[],
+): Promise<JobPost[]> {
   const url = `${GITHUB_SEARCH_URL}?q=${encodeURIComponent(query)}&sort=created&order=desc&per_page=20`;
   const headers: Record<string, string> = {
     "User-Agent": "job-radar-bot",
@@ -46,15 +49,19 @@ async function searchGitHubIssues(query: string): Promise<JobPost[]> {
   const data = (await response.json()) as GitHubSearchResponse;
 
   return data.items
-    .filter(
-      (item) =>
+    .filter((item) => {
+      const repoLower = item.repository_url.toLowerCase();
+      const isBlacklisted = blacklistRepos.some((bad) =>
+        repoLower.includes(bad.toLowerCase()),
+      );
+
+      return (
         !item.pull_request &&
         item.assignee === null &&
         item.comments <= 4 &&
-        !item.repository_url.toLowerCase().includes("bountyscout") &&
-        !item.repository_url.toLowerCase().includes("conjecture-lab") &&
-        !item.repository_url.toLowerCase().includes("misakanet"),
-    )
+        !isBlacklisted
+      );
+    })
     .map((item) => {
       const repo = item.repository_url.replace(
         "https://api.github.com/repos/",
@@ -71,7 +78,9 @@ async function searchGitHubIssues(query: string): Promise<JobPost[]> {
     });
 }
 
-export async function fetchGitHubBounties(): Promise<JobPost[]> {
+export async function fetchGitHubBounties(
+  blacklistRepos: string[],
+): Promise<JobPost[]> {
   const sinceDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
     .toISOString()
     .slice(0, 10);
@@ -80,14 +89,13 @@ export async function fetchGitHubBounties(): Promise<JobPost[]> {
     `is:issue is:open label:bounty created:>=${sinceDate}`,
     `is:issue is:open "algora.io" created:>=${sinceDate}`,
     `is:issue is:open "app.opire.dev" created:>=${sinceDate}`,
-    `is:issue is:open "bounty" "USDC" created:>=${sinceDate}`,
   ];
 
   const byId = new Map<string, JobPost>();
 
   for (const q of queries) {
     try {
-      const items = await searchGitHubIssues(q);
+      const items = await searchGitHubIssues(q, blacklistRepos);
       for (const item of items) {
         byId.set(item.id, item);
       }

@@ -12,6 +12,8 @@ import {
   countSeenJobs,
   hasSeenJob,
   saveSeenJob,
+  getFilterRules,
+  getScanIntervalMs,
 } from "./storage.js";
 import {
   escapeHtml,
@@ -19,20 +21,23 @@ import {
   sendTelegramAlert,
 } from "./telegram.js";
 
-const SCAN_INTERVAL_MS = 5 * 60_000; // Check every 5 minutes
 const MAX_FIRST_RUN_ALERTS = 10;
 
 async function runRadarCycle(): Promise<void> {
+  const rules = getFilterRules();
   const isFirstRun = countSeenJobs() === 0;
+
   const [ghPosts, hnPosts] = await Promise.all([
-    fetchGitHubBounties(),
+    fetchGitHubBounties(rules.blacklistRepos),
     fetchHackerNewsJobs(),
   ]);
+
   const posts = [...ghPosts, ...hnPosts].sort(
     (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
   );
+
   const matched = posts
-    .map(filterJobPost)
+    .map((post) => filterJobPost(post, rules))
     .filter((p): p is NonNullable<typeof p> => p !== null);
 
   const freshJobs = matched.filter((job) => !hasSeenJob(job.id));
@@ -45,7 +50,6 @@ async function runRadarCycle(): Promise<void> {
   for (const job of freshJobs) {
     saveSeenJob(job);
 
-    // On first run, cap Telegram notifications so we don't flood the chat
     if (isFirstRun && sentCount >= MAX_FIRST_RUN_ALERTS) {
       continue;
     }
@@ -65,31 +69,38 @@ async function runRadarCycle(): Promise<void> {
 }
 
 async function main() {
-  let isRunning = false;
-
   console.log(
     `Job Radar started. Telegram alerts: ${isTelegramConfigured() ? "ENABLED" : "DISABLED"}`,
   );
   await sendTelegramAlert("🟢 <b>Job Radar Bot started</b>");
 
-  const safeRun = async () => {
-    if (isRunning) return;
-    isRunning = true;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isShuttingDown = false;
+
+  const scheduleNext = async () => {
+    if (isShuttingDown) return;
+
     try {
       await runRadarCycle();
     } catch (error) {
       console.error("Radar cycle error:", error);
-    } finally {
-      isRunning = false;
+    }
+
+    if (!isShuttingDown) {
+      const nextIntervalMs = getScanIntervalMs();
+      console.log(`Next scan in ${Math.round(nextIntervalMs / 1000)}s`);
+      timer = setTimeout(() => {
+        void scheduleNext();
+      }, nextIntervalMs);
     }
   };
 
-  await safeRun();
-  const timer = setInterval(safeRun, SCAN_INTERVAL_MS);
+  void scheduleNext();
 
   const shutdown = () => {
     console.log("\nShutting down Job Radar...");
-    clearInterval(timer);
+    isShuttingDown = true;
+    if (timer) clearTimeout(timer);
     closeStorage();
     process.exit(0);
   };
