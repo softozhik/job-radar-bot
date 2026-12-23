@@ -14,6 +14,7 @@ import {
   saveSeenJob,
   getFilterRules,
   getScanIntervalMs,
+  getGithubLookbackDays,
 } from "./storage.js";
 import {
   escapeHtml,
@@ -25,11 +26,16 @@ const MAX_FIRST_RUN_ALERTS = 10;
 
 async function runRadarCycle(): Promise<void> {
   const rules = getFilterRules();
+  const lookbackDays = getGithubLookbackDays();
   const isFirstRun = countSeenJobs() === 0;
 
   const [ghPosts, hnPosts] = await Promise.all([
-    fetchGitHubBounties(rules.blacklistRepos),
-    fetchHackerNewsJobs(),
+    fetchGitHubBounties(
+      rules.githubQueries,
+      rules.blacklistRepos,
+      lookbackDays,
+    ),
+    fetchHackerNewsJobs(rules.hnQueries),
   ]);
 
   const posts = [...ghPosts, ...hnPosts].sort(

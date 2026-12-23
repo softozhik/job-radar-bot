@@ -26,9 +26,8 @@ function stripHtml(html: string): string {
     .trim();
 }
 
-export async function fetchHackerNewsJobs(): Promise<JobPost[]> {
+export async function fetchHackerNewsJobs(queries: string[]): Promise<JobPost[]> {
   const sinceSec = Math.floor(Date.now() / 1000) - 21 * 24 * 60 * 60; // Last 21 days
-  const queries = ["freelance", "solidity", "telegram bot", "typescript"];
   const byId = new Map<string, JobPost>();
 
   for (const q of queries) {

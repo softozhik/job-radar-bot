@@ -3,13 +3,36 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { JobPost } from "./types.js";
 
-export type RuleType = "include" | "exclude" | "blacklist_repo";
+export type RuleType =
+  | "include"
+  | "exclude"
+  | "blacklist_repo"
+  | "github_query"
+  | "hn_query";
 
 export interface FilterRules {
   include: string[];
   exclude: string[];
   blacklistRepos: string[];
+  githubQueries: string[];
+  hnQueries: string[];
 }
+
+const DEFAULT_LOOKBACK_DAYS = 14;
+
+const DEFAULT_GITHUB_QUERIES = [
+  "is:issue is:open label:bounty solidity",
+  "is:issue is:open label:bounty typescript",
+  'is:issue is:open "algora.io"',
+  'is:issue is:open "app.opire.dev"',
+];
+
+const DEFAULT_HN_QUERIES = [
+  "freelance",
+  "solidity",
+  "telegram bot",
+  "typescript",
+];
 
 const DATA_DIR = path.resolve("data");
 const DB_FILE = path.join(DATA_DIR, "radar.db");
@@ -125,7 +148,7 @@ function seedDefaults(): void {
 
   db.prepare(
     "INSERT OR IGNORE INTO bot_settings (key, value, updated_at) VALUES (?, ?, ?)",
-  ).run("scan_interval_ms", String(DEFAULT_SCAN_INTERVAL_MS), now);
+  ).run("scan_interval_ms", "github_lookback_days", now);
 
   const countRules = db
     .prepare("SELECT COUNT(*) AS total FROM filter_rules")
@@ -145,6 +168,12 @@ function seedDefaults(): void {
       }
       for (const repo of DEFAULT_BLACKLIST_REPOS) {
         insertRule.run("blacklist_repo", repo, now);
+      }
+      for (const query of DEFAULT_GITHUB_QUERIES) {
+        insertRule.run("github_query", query, now);
+      }
+      for (const query of DEFAULT_HN_QUERIES) {
+        insertRule.run("hn_query", query, now);
       }
       db.exec("COMMIT");
     } catch (error) {
@@ -215,7 +244,18 @@ export function getFilterRules(): FilterRules {
     else if (row.rule_type === "blacklist_repo") blacklistRepos.push(row.value);
   }
 
-  return { include, exclude, blacklistRepos };
+  return { include, exclude, blacklistRepos, githubQueries: [], hnQueries: [] };
+}
+
+export function getGithubLookbackDays(): number {
+  const row = getSettingStmt.get("github_lookback_days") as
+    | { value: string }
+    | undefined;
+  const parsed = Number(row?.value);
+  if (!Number.isFinite(parsed) || parsed < 1) {
+    return DEFAULT_LOOKBACK_DAYS;
+  }
+  return parsed;
 }
 
 export function closeStorage(): void {

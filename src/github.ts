@@ -79,23 +79,22 @@ async function searchGitHubIssues(
 }
 
 export async function fetchGitHubBounties(
+  queries: string[],
   blacklistRepos: string[],
+  lookbackDays: number,
 ): Promise<JobPost[]> {
-  const sinceDate = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000)
+  const sinceDate = new Date(
+    Date.now() - lookbackDays * 24 * 60 * 60 * 1000,
+  )
     .toISOString()
     .slice(0, 10);
-
-  const queries = [
-    `is:issue is:open label:bounty created:>=${sinceDate}`,
-    `is:issue is:open "algora.io" created:>=${sinceDate}`,
-    `is:issue is:open "app.opire.dev" created:>=${sinceDate}`,
-  ];
 
   const byId = new Map<string, JobPost>();
 
   for (const q of queries) {
     try {
-      const items = await searchGitHubIssues(q, blacklistRepos);
+      const fullQuery = `${q} created:>=${sinceDate}`;
+      const items = await searchGitHubIssues(fullQuery, blacklistRepos);
       for (const item of items) {
         byId.set(item.id, item);
       }
