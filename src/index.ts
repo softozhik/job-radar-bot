@@ -54,9 +54,8 @@ async function runRadarCycle(): Promise<void> {
   let sentCount = 0;
 
   for (const job of freshJobs) {
-    saveSeenJob(job);
-
     if (isFirstRun && sentCount >= MAX_FIRST_RUN_ALERTS) {
+      saveSeenJob(job);
       continue;
     }
 
@@ -69,8 +68,12 @@ async function runRadarCycle(): Promise<void> {
       `<b>Link:</b> ${escapeHtml(job.url)}`;
 
     console.log(` -> [${job.source}] ${job.title} (${keywords})`);
-    await sendTelegramAlert(message, job.url);
-    sentCount++;
+    const sent = await sendTelegramAlert(message, job.url);
+    if (sent || !isTelegramConfigured()) {
+      saveSeenJob(job);
+      sentCount++;
+    }
+    await new Promise((r) => setTimeout(r, 300)); // Avoid hitting Telegram rate limits
   }
 }
 
