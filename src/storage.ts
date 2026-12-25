@@ -237,14 +237,18 @@ export function getFilterRules(): FilterRules {
   const include: string[] = [];
   const exclude: string[] = [];
   const blacklistRepos: string[] = [];
+  const githubQueries: string[] = [];
+  const hnQueries: string[] = [];
 
   for (const row of rows) {
     if (row.rule_type === "include") include.push(row.value);
     else if (row.rule_type === "exclude") exclude.push(row.value);
     else if (row.rule_type === "blacklist_repo") blacklistRepos.push(row.value);
+    else if (row.rule_type === "github_query") githubQueries.push(row.value);
+    else if (row.rule_type === "hn_query") hnQueries.push(row.value);
   }
 
-  return { include, exclude, blacklistRepos, githubQueries: [], hnQueries: [] };
+  return { include, exclude, blacklistRepos, githubQueries, hnQueries };
 }
 
 export function getGithubLookbackDays(): number {
