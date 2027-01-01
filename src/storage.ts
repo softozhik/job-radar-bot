@@ -146,9 +146,35 @@ db.exec(`
 function seedDefaults(): void {
   const now = new Date().toISOString();
 
-  db.prepare(
+  const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO bot_settings (key, value, updated_at) VALUES (?, ?, ?)",
-  ).run("scan_interval_ms", "github_lookback_days", now);
+  );
+  insertSetting.run("scan_interval_ms", String(DEFAULT_SCAN_INTERVAL_MS), now);
+  insertSetting.run("github_lookback_days", String(DEFAULT_LOOKBACK_DAYS), now);
+
+  // Repair the invalid legacy value ("github_lookback_days") on existing databases.
+  const scanIntervalRow = db
+    .prepare("SELECT value FROM bot_settings WHERE key = ? LIMIT 1")
+    .get("scan_interval_ms") as { value: string } | undefined;
+  const parsedScanInterval = Number(scanIntervalRow?.value);
+  if (
+    !Number.isFinite(parsedScanInterval) ||
+    parsedScanInterval < MIN_SCAN_INTERVAL_MS
+  ) {
+    db.prepare(
+      "UPDATE bot_settings SET value = ?, updated_at = ? WHERE key = 'scan_interval_ms'",
+    ).run(String(DEFAULT_SCAN_INTERVAL_MS), now);
+  }
+
+  const lookbackRow = db
+    .prepare("SELECT value FROM bot_settings WHERE key = ? LIMIT 1")
+    .get("github_lookback_days") as { value: string } | undefined;
+  const parsedLookback = Number(lookbackRow?.value);
+  if (!Number.isFinite(parsedLookback) || parsedLookback < 1) {
+    db.prepare(
+      "UPDATE bot_settings SET value = ?, updated_at = ? WHERE key = 'github_lookback_days'",
+    ).run(String(DEFAULT_LOOKBACK_DAYS), now);
+  }
 
   const countRules = db
     .prepare("SELECT COUNT(*) AS total FROM filter_rules")

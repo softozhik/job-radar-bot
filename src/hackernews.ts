@@ -30,18 +30,19 @@ export async function fetchHackerNewsJobs(queries: string[]): Promise<JobPost[]>
   const sinceSec = Math.floor(Date.now() / 1000) - 21 * 24 * 60 * 60; // Last 21 days
   const byId = new Map<string, JobPost>();
 
-  for (const q of queries) {
+  const fetchQuery = async (q: string): Promise<JobPost[]> => {
     try {
       const url =
         `${HN_SEARCH_URL}?query=${encodeURIComponent(q)}` +
         `&tags=comment&numericFilters=created_at_i>${sinceSec}&hitsPerPage=25`;
 
       const response = await fetch(url, {
-        signal: AbortSignal.timeout(10_000),
+        signal: AbortSignal.timeout(20_000),
       });
-      if (!response.ok) continue;
+      if (!response.ok) return [];
 
       const data = (await response.json()) as HnSearchResponse;
+      const jobs: JobPost[] = [];
 
       for (const hit of data.hits) {
         const story = (hit.story_title ?? "").toLowerCase();
@@ -51,11 +52,11 @@ export async function fetchHackerNewsJobs(queries: string[]): Promise<JobPost[]>
         }
 
         const cleanBody = stripHtml(hit.comment_text ?? "");
-        const firstLine = cleanBody.slice(0, 90) + (cleanBody.length > 90 ? "..." : "");
-        const id = `hn:${hit.objectID}`;
+        const firstLine =
+          cleanBody.slice(0, 90) + (cleanBody.length > 90 ? "..." : "");
 
-        byId.set(id, {
-          id,
+        jobs.push({
+          id: `hn:${hit.objectID}`,
           source: "Hacker News",
           title: `${hit.story_title ?? "HN Hiring"} — ${firstLine}`,
           body: cleanBody,
@@ -63,9 +64,19 @@ export async function fetchHackerNewsJobs(queries: string[]): Promise<JobPost[]>
           createdAt: new Date((hit.created_at_i ?? 0) * 1000),
         });
       }
+
+      return jobs;
     } catch (error) {
       const msg = error instanceof Error ? error.message : String(error);
       console.warn(`HN search failed for "${q}":`, msg);
+      return [];
+    }
+  };
+
+  const batches = await Promise.all(queries.map(fetchQuery));
+  for (const batch of batches) {
+    for (const job of batch) {
+      byId.set(job.id, job);
     }
   }
 
